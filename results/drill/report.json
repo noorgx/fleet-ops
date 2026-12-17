@@ -1,0 +1,22 @@
+{
+ "reads": {
+  "total": 14959,
+  "failed": 10,
+  "outage_s": 2.3,
+  "failed_by_second_after_kill": {
+   "1": 7,
+   "2": 2,
+   "3": 1
+  }
+ },
+ "writes": {
+  "acked_before_kill": 799,
+  "failed_after_kill": 151,
+  "write_rto_s": 7.9
+ },
+ "runbook_s": 2.3,
+ "rpo": {
+  "acked_writes_lost": 0,
+  "examples": []
+ }
+}

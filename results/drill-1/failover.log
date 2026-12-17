@@ -1,0 +1,18 @@
+/usr/local/lib/python3.12/site-packages/ansible/_internal/_ssh/_ssh_agent.py:18: CryptographyDeprecationWarning: DSA is deprecated and support will be removed in a future release. Use a more modern signature algorithm.
+  from cryptography.hazmat.primitives.asymmetric.dsa import (
+[1;35m[WARNING]: Found both group and host with same name: ops[0m
+
+PLAY [Promote the standby in region B] *****************************************
+
+TASK [Still a standby?] ********************************************************
+[0;32mok: [b-db][0m
+
+TASK [Promote (pg_promote waits until the server accepts writes)] **************
+[0;33mchanged: [b-db][0m
+
+TASK [Page that region B is now primary] ***************************************
+[0;32mok: [b-db -> ops(10.10.0.40)][0m
+
+PLAY RECAP *********************************************************************
+[0;33mb-db[0m                       : [0;32mok=3   [0m [0;33mchanged=1   [0m unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+

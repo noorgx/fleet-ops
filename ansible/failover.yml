@@ -1,0 +1,26 @@
+# Region failover runbook (region A lost): promote region B's standby to primary.
+# The global entry point already sends traffic to region B once A's gateway fails its health check;
+# this play makes region B writable. Run from the control node: ansible-playbook failover.yml
+- name: Promote the standby in region B
+  hosts: db_standby
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Still a standby?
+      become_user: postgres
+      ansible.builtin.command: psql -tAc "select pg_is_in_recovery()"
+      register: rec
+      changed_when: false
+    - name: Promote (pg_promote waits until the server accepts writes)
+      when: rec.stdout == "t"
+      become_user: postgres
+      ansible.builtin.command: psql -tAc "select pg_promote(true, 30)"
+      register: promoted
+      failed_when: promoted.stdout != "t"
+    - name: Page that region B is now primary
+      delegate_to: "{{ groups['ops'][0] }}"
+      ansible.builtin.uri:
+        url: http://127.0.0.1:9093/api/v2/alerts
+        method: POST
+        body_format: json
+        body: [{ labels: { alertname: RegionFailover, severity: page, source: runbook }, annotations: { summary: "region B promoted to primary" } }]
