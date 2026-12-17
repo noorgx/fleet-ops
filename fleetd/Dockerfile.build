@@ -1,0 +1,6 @@
+# Static-ish build on Ubuntu 24.04 so the binary runs on the fleet hosts (same glibc).
+FROM ubuntu:24.04
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates build-essential && rm -rf /var/lib/apt/lists/* \
+ && curl -sSf https://sh.rustup.rs | sh -s -- -y -q --profile minimal --default-toolchain 1.100.0 -c clippy,rustfmt
+ENV PATH=/root/.cargo/bin:$PATH
+WORKDIR /src
