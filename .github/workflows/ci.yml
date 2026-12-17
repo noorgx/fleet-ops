@@ -1,0 +1,47 @@
+name: ci
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  fleetd:
+    runs-on: ubuntu-24.04
+    defaults: { run: { working-directory: fleetd } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: clippy, rustfmt }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: fleetd }
+      - run: cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked
+
+  ansible:
+    runs-on: ubuntu-24.04
+    defaults: { run: { working-directory: ansible } }
+    steps:
+      - uses: actions/checkout@v5
+      - run: pipx install ansible-core==2.19.4 && pipx inject ansible-core ansible-lint
+      - run: ansible-galaxy collection install community.postgresql community.general ansible.posix
+      - run: ansible-playbook site.yml --syntax-check -i inventories/prod/hosts.yml && ansible-playbook failover.yml --syntax-check -i inventories/prod/hosts.yml
+
+  terraform:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: infra/aws } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform fmt -recursive -check && terraform init -backend=false && terraform validate
+
+  # Full lab on a runner: provision, deploy, failover drill.
+  lab:
+    needs: [fleetd, ansible]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cd fleetd && cargo build --release && cp target/release/fleetd ../ansible/files/fleetd
+      - run: cp .env.example .env && ssh-keygen -q -t ed25519 -N '' -f lab/keys/ops && docker build -f lab/host.Dockerfile -t fleet-host .
+      - run: docker compose up -d && sleep 20 && docker compose exec -T ctl ansible-playbook site.yml
+      - run: python3 scripts/deploy.py 2.3.6 && sleep 40 && curl -fsS localhost:9900/status
