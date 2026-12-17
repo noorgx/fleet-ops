@@ -1,0 +1,19 @@
+{
+  "listen": "0.0.0.0:9900",
+  "ssh_key": "/etc/fleetd/id_ed25519",
+  "ssh_user": "ops",
+  "prometheus": "http://127.0.0.1:9090",
+  "alertmanager": "http://127.0.0.1:9093",
+  "state_file": "/etc/fleetd/state.json",
+  "gateways": { {% for h in groups['gateways'] %}"{{ hostvars[h].region }}": "{{ hostvars[h].ansible_host }}"{{ "," if not loop.last }}{% endfor %} },
+  "apps": [
+{% for h in groups['apps'] %}
+    { "name": "{{ h }}", "ip": "{{ hostvars[h].ansible_host }}", "region": "{{ hostvars[h].region }}", "spare": {{ hostvars[h].spare | default(false) | lower }} }{{ "," if not loop.last }}
+{% endfor %}
+  ],
+  "autoscale_region": "a",
+  "scale_up_rps_per_host": 40,
+  "scale_down_rps_per_host": 15,
+  "cooldown_secs": 60,
+  "reconcile_secs": 15
+}

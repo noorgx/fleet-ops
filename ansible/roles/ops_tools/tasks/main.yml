@@ -1,0 +1,98 @@
+- name: Backups on the primary
+  when: inventory_hostname in groups['db_primary']
+  block:
+    - name: restic
+      ansible.builtin.get_url:
+        url: "https://github.com/restic/restic/releases/download/v{{ restic_version }}/restic_{{ restic_version }}_linux_amd64.bz2"
+        dest: /tmp/restic.bz2
+    - ansible.builtin.shell: bunzip2 -kf /tmp/restic.bz2 && install -m 0755 /tmp/restic /usr/local/bin/restic
+      args: { creates: /usr/local/bin/restic }
+    - name: Credentials (root only)
+      ansible.builtin.copy:
+        dest: /etc/restic.env
+        mode: "0600"
+        content: |
+          RESTIC_REPOSITORY=s3:{{ s3_endpoint }}/fleet-backups/{{ env_name }}
+          RESTIC_PASSWORD={{ restic_password }}
+          AWS_ACCESS_KEY_ID={{ minio_user }}
+          AWS_SECRET_ACCESS_KEY={{ minio_password }}
+    - name: Repository exists (created once; "already exists" counts as done)
+      ansible.builtin.shell: set -a && . /etc/restic.env && restic init
+      register: restic_init
+      changed_when: restic_init.rc == 0
+      failed_when: restic_init.rc != 0 and 'already' not in restic_init.stderr
+    - name: Backup script
+      ansible.builtin.copy: { src: "{{ playbook_dir }}/files/fleet-backup.sh", dest: /usr/local/bin/fleet-backup, mode: "0755" }
+    - name: Nightly timer (02:15, randomized up to 15 min)
+      ansible.builtin.copy:
+        dest: "/etc/systemd/system/{{ item.name }}"
+        content: "{{ item.content }}"
+      loop:
+        - name: fleet-backup.service
+          content: |
+            [Unit]
+            Description=Encrypted PostgreSQL backup to S3 (restic)
+            [Service]
+            Type=oneshot
+            EnvironmentFile=/etc/restic.env
+            # Units get no $HOME; restic needs a cache directory (systemd creates /var/cache/restic).
+            CacheDirectory=restic
+            Environment=RESTIC_CACHE_DIR=/var/cache/restic
+            ExecStart=/usr/local/bin/fleet-backup
+        - name: fleet-backup.timer
+          content: |
+            [Timer]
+            OnCalendar=*-*-* 02:15:00
+            RandomizedDelaySec=900
+            Persistent=true
+            [Install]
+            WantedBy=timers.target
+    - name: Restore drill script
+      ansible.builtin.copy: { src: "{{ playbook_dir }}/files/fleet-restore-test.sh", dest: /usr/local/bin/fleet-restore-test, mode: "0755" }
+    - name: Weekly restore drill (Sunday 04:00)
+      ansible.builtin.copy:
+        dest: "/etc/systemd/system/{{ item.name }}"
+        content: "{{ item.content }}"
+      loop:
+        - name: fleet-restore-test.service
+          content: |
+            [Unit]
+            Description=Restore the latest backup into a scratch database and verify it
+            [Service]
+            Type=oneshot
+            EnvironmentFile=/etc/restic.env
+            CacheDirectory=restic
+            ExecStart=/usr/local/bin/fleet-restore-test
+        - name: fleet-restore-test.timer
+          content: |
+            [Timer]
+            OnCalendar=Sun *-*-* 04:00:00
+            Persistent=true
+            [Install]
+            WantedBy=timers.target
+    - ansible.builtin.systemd_service: { name: "{{ item }}", enabled: true, state: started, daemon_reload: true }
+      loop: [fleet-backup.timer, fleet-restore-test.timer]
+
+- name: Control-plane agent on the ops host
+  when: inventory_hostname in groups['ops'] and lookup('ansible.builtin.fileglob', playbook_dir + '/files/fleetd') != ''
+  block:
+    - ansible.builtin.copy: { src: "{{ playbook_dir }}/files/fleetd", dest: /usr/local/bin/fleetd, mode: "0755" }
+      notify: restart fleetd
+    - ansible.builtin.file: { path: /etc/fleetd, state: directory, mode: "0750" }
+    - ansible.builtin.copy: { src: /root/fleet_key, dest: /etc/fleetd/id_ed25519, mode: "0600" }
+    - ansible.builtin.template: { src: fleetd.json.j2, dest: /etc/fleetd/fleetd.json, mode: "0640" }
+      notify: restart fleetd
+    - ansible.builtin.copy:
+        dest: /etc/systemd/system/fleetd.service
+        content: |
+          [Unit]
+          Description=Fleet control-plane agent (deploys, reconcile, autoscale, pages)
+          After=network-online.target
+          [Service]
+          Environment=FLEETD_WEBHOOK_SECRET={{ webhook_secret }}
+          ExecStart=/usr/local/bin/fleetd /etc/fleetd/fleetd.json
+          Restart=always
+          [Install]
+          WantedBy=multi-user.target
+      notify: restart fleetd
+    - ansible.builtin.systemd_service: { name: fleetd, enabled: true, state: started, daemon_reload: true }
