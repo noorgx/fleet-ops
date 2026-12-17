@@ -1,0 +1,41 @@
+- name: Download Traefik
+  ansible.builtin.unarchive:
+    src: "https://github.com/traefik/traefik/releases/download/v{{ traefik_version }}/traefik_v{{ traefik_version }}_linux_amd64.tar.gz"
+    dest: /usr/local/bin
+    remote_src: true
+    include: [traefik]
+    creates: /usr/local/bin/traefik
+- name: Config directories
+  ansible.builtin.file: { path: /etc/traefik/dynamic, state: directory, owner: ops, mode: "0755" }
+- name: Static config
+  ansible.builtin.copy:
+    dest: /etc/traefik/traefik.yml
+    content: |
+      entryPoints:
+        web: { address: ":80" }
+        metrics: { address: ":8082" }
+      providers:
+        file: { directory: /etc/traefik/dynamic, watch: true }
+      metrics:
+        prometheus: { entryPoint: metrics, addServicesLabels: true }
+      ping: { entryPoint: metrics }
+      accessLog: { filePath: /var/log/traefik-access.log, bufferingSize: 100 }
+  notify: restart traefik
+- name: Backends of this region (the control-plane agent rewrites this file to drain hosts)
+  ansible.builtin.template: { src: app.yml.j2, dest: /etc/traefik/dynamic/app.yml, owner: ops, mode: "0644", force: false }
+- name: Unit
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/traefik.service
+    content: |
+      [Unit]
+      Description=Traefik regional gateway
+      After=network-online.target
+      [Service]
+      ExecStart=/usr/local/bin/traefik --configFile=/etc/traefik/traefik.yml
+      Restart=always
+      AmbientCapabilities=CAP_NET_BIND_SERVICE
+      [Install]
+      WantedBy=multi-user.target
+  notify: restart traefik
+- name: Running
+  ansible.builtin.systemd_service: { name: traefik, enabled: true, state: started, daemon_reload: true }

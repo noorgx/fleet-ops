@@ -1,0 +1,17 @@
+# Managed by Ansible. Region {{ region }} talks to its own PgBouncer.
+DATABASE_URL=postgres://miniflux:{{ pg_app_password }}@{{ region_db_ip[region] }}:6432/miniflux?sslmode=disable
+LISTEN_ADDR=0.0.0.0:8080
+# 4 hosts x 10 fits the session-mode PgBouncer pool (60) with room for ops tools.
+DATABASE_MAX_CONNS=10
+DATABASE_MIN_CONNS=2
+BASE_URL=http://localhost:8088/
+RUN_MIGRATIONS={{ 1 if run_migrations | default(false) else 0 }}
+{% if run_migrations | default(false) %}
+CREATE_ADMIN=1
+ADMIN_USERNAME=admin
+ADMIN_PASSWORD={{ miniflux_admin_password }}
+{% endif %}
+METRICS_COLLECTOR=1
+METRICS_ALLOWED_NETWORKS=10.10.0.0/16,127.0.0.1/32
+POLLING_FREQUENCY=60
+LOG_FORMAT=json

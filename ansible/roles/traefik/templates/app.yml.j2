@@ -1,0 +1,11 @@
+http:
+  routers:
+    app: { rule: "PathPrefix(`/`)", service: app, entryPoints: [web] }
+  services:
+    app:
+      loadBalancer:
+        healthCheck: { path: /healthcheck, interval: 2s, timeout: 1s }
+        servers:
+{% for h in groups['apps'] if hostvars[h].region == region and not hostvars[h].spare | default(false) %}
+          - url: "http://{{ hostvars[h].ansible_host }}:8080"
+{% endfor %}

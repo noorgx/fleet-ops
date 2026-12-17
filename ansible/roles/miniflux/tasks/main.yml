@@ -1,0 +1,21 @@
+- name: Miniflux package (pinned release)
+  ansible.builtin.apt:
+    deb: "https://github.com/miniflux/v2/releases/download/{{ miniflux_version }}/miniflux_{{ miniflux_version }}_amd64.deb"
+- name: Config (region-local PgBouncer)
+  ansible.builtin.template: { src: miniflux.conf.j2, dest: /etc/miniflux.conf, mode: "0640", owner: root, group: miniflux }
+  notify: restart miniflux
+- name: Release marker read by the control-plane agent
+  ansible.builtin.copy: { dest: /etc/fleet-release, content: "{{ miniflux_version }}\n" }
+- name: Serving hosts run; the spare stays stopped until the autoscaler starts it
+  ansible.builtin.systemd_service:
+    name: miniflux
+    enabled: "{{ not (spare | default(false)) }}"
+    state: "{{ 'stopped' if spare | default(false) else 'started' }}"
+- ansible.builtin.meta: flush_handlers
+- name: Healthy before the next host is touched
+  when: not (spare | default(false))
+  ansible.builtin.uri: { url: "http://{{ ansible_host }}:8080/healthcheck", status_code: 200 }
+  register: hc
+  retries: 30
+  delay: 2
+  until: hc.status == 200
