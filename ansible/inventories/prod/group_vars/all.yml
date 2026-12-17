@@ -1,0 +1,20 @@
+node_exporter_version: "1.13.1"
+postgres_exporter_version: "0.21.1"
+prometheus_version: "3.17.0"
+alertmanager_version: "0.35.1"
+traefik_version: "3.8.2"
+restic_version: "0.20.0"
+miniflux_version: "2.3.6"
+
+# Lab-only secrets. In a real fleet these come from Ansible Vault or a secrets manager.
+pg_app_password: "lab-only-app"
+pg_replication_password: "lab-only-repl"
+miniflux_admin_password: "lab-only-admin"
+restic_password: "lab-only-restic"
+minio_user: "fleet-lab"
+minio_password: "lab-only-minio-pass"
+webhook_secret: "lab-only-webhook"
+
+region_db_ip: { a: 10.10.1.30, b: 10.10.2.30 }
+s3_endpoint: "http://10.10.0.50:9000"
+ops_ip: 10.10.0.40

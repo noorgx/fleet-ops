@@ -1,0 +1,22 @@
+- name: Download postgres_exporter
+  ansible.builtin.unarchive:
+    src: "https://github.com/prometheus-community/postgres_exporter/releases/download/v{{ postgres_exporter_version }}/postgres_exporter-{{ postgres_exporter_version }}.linux-amd64.tar.gz"
+    dest: /opt
+    remote_src: true
+    creates: "/opt/postgres_exporter-{{ postgres_exporter_version }}.linux-amd64/postgres_exporter"
+- name: Unit (local socket, runs as postgres)
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/postgres_exporter.service
+    content: |
+      [Unit]
+      Description=Prometheus PostgreSQL exporter
+      After=postgresql.service
+      [Service]
+      User=postgres
+      Environment=DATA_SOURCE_NAME=host=/var/run/postgresql user=postgres sslmode=disable
+      ExecStart=/opt/postgres_exporter-{{ postgres_exporter_version }}.linux-amd64/postgres_exporter --collector.stat_wal_receiver --collector.replication
+      Restart=always
+      [Install]
+      WantedBy=multi-user.target
+- name: Running
+  ansible.builtin.systemd_service: { name: postgres_exporter, enabled: true, state: started, daemon_reload: true }

@@ -1,0 +1,24 @@
+- name: Download node_exporter
+  ansible.builtin.unarchive:
+    src: "https://github.com/prometheus/node_exporter/releases/download/v{{ node_exporter_version }}/node_exporter-{{ node_exporter_version }}.linux-amd64.tar.gz"
+    dest: /opt
+    remote_src: true
+    creates: "/opt/node_exporter-{{ node_exporter_version }}.linux-amd64/node_exporter"
+- name: Unit
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/node_exporter.service
+    content: |
+      [Unit]
+      Description=Prometheus node exporter
+      After=network-online.target
+      [Service]
+      User=prometheus
+      ExecStart=/opt/node_exporter-{{ node_exporter_version }}.linux-amd64/node_exporter --collector.systemd --collector.textfile.directory=/var/lib/node_exporter
+      Restart=always
+      [Install]
+      WantedBy=multi-user.target
+  notify: restart node_exporter
+- name: Textfile collector directory (backup timestamps land here)
+  ansible.builtin.file: { path: /var/lib/node_exporter, state: directory, owner: prometheus, mode: "0755" }
+- name: Running
+  ansible.builtin.systemd_service: { name: node_exporter, enabled: true, state: started, daemon_reload: true }

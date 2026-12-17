@@ -1,0 +1,4 @@
+- name: Base packages
+  ansible.builtin.apt: { name: [curl, ca-certificates, tar, jq, acl, chrony], state: present, update_cache: true }
+- name: Unprivileged service user for exporters
+  ansible.builtin.user: { name: prometheus, system: true, shell: /usr/sbin/nologin, create_home: false }

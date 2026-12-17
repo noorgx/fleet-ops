@@ -1,0 +1,38 @@
+# Ordered tiers: each tier only starts when the one before it succeeded on every host.
+- name: Tier 1, exporters (every host)
+  hosts: all
+  become: true
+  roles: [common, node_exporter]
+
+- name: Tier 2, database (primary, then standby)
+  hosts: db_primary
+  become: true
+  roles: [postgres_primary, pgbouncer, postgres_exporter]
+
+- name: Tier 2, database standby (streams from the primary)
+  hosts: db_standby
+  become: true
+  roles: [postgres_standby, pgbouncer, postgres_exporter]
+
+# Tier 3, messaging: this app needs none; the slot stays so tier order is the same in every stack.
+
+- name: Tier 4, app
+  hosts: apps
+  become: true
+  serial: 1               # one host at a time, even on first install
+  roles: [miniflux]
+
+- name: Tier 5, gateway
+  hosts: gateways
+  become: true
+  roles: [traefik]
+
+- name: Tier 6, observability
+  hosts: ops
+  become: true
+  roles: [prometheus, alertmanager, grafana]
+
+- name: Tier 7, ops (backups, control-plane agent)
+  hosts: db_primary:ops
+  become: true
+  roles: [ops_tools]

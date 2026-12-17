@@ -1,0 +1,30 @@
+- name: PgBouncer
+  ansible.builtin.apt: { name: pgbouncer, state: present }
+# Session pooling: Miniflux's driver (lib/pq) sends each query as separate parse and execute round trips.
+# In transaction mode those can land on different server connections, which returned wrong results
+# under load (401 "invalid password", 404 "user not found", 500s). Measured in the README.
+- name: Config (session pooling in front of the local PostgreSQL)
+  ansible.builtin.copy:
+    dest: /etc/pgbouncer/pgbouncer.ini
+    content: |
+      [databases]
+      miniflux = host=127.0.0.1 port=5432 dbname=miniflux
+      [pgbouncer]
+      listen_addr = *
+      listen_port = 6432
+      auth_type = scram-sha-256
+      auth_file = /etc/pgbouncer/userlist.txt
+      pool_mode = session
+      max_client_conn = 500
+      default_pool_size = 60
+      ignore_startup_parameters = extra_float_digits
+  notify: restart pgbouncer
+- name: Users
+  ansible.builtin.copy:
+    dest: /etc/pgbouncer/userlist.txt
+    content: '"miniflux" "{{ pg_app_password }}"'
+    owner: postgres
+    mode: "0600"
+  notify: restart pgbouncer
+- name: Running
+  ansible.builtin.systemd_service: { name: pgbouncer, enabled: true, state: started }
