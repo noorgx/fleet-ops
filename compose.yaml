@@ -1,0 +1,72 @@
+name: fleet
+
+# Production environment: two regions of Ubuntu 24.04 hosts (systemd + sshd) and a backbone network
+# between them. Everything on the hosts is installed by Ansible from the prod control node (ctl).
+x-host: &host
+  image: fleet-host
+  privileged: true            # systemd as PID 1 needs cgroup access
+  cgroup: host
+  volumes: ["/sys/fs/cgroup:/sys/fs/cgroup:rw"]
+  tmpfs: ["/run", "/run/lock"]
+  mem_limit: 512m
+
+networks:
+  region_a: { ipam: { config: [{ subnet: 10.10.1.0/24 }] } }
+  region_b: { ipam: { config: [{ subnet: 10.10.2.0/24 }] } }
+  backbone: { ipam: { config: [{ subnet: 10.10.0.0/24 }] } }
+
+services:
+  # ---------- region A (primary) ----------
+  a-gw:   { <<: *host, hostname: a-gw,   networks: { region_a: { ipv4_address: 10.10.1.10 }, backbone: { ipv4_address: 10.10.0.11 } } }
+  a-app1: { <<: *host, hostname: a-app1, networks: { region_a: { ipv4_address: 10.10.1.21 } } }
+  a-app2: { <<: *host, hostname: a-app2, networks: { region_a: { ipv4_address: 10.10.1.22 } } }
+  a-app3: { <<: *host, hostname: a-app3, networks: { region_a: { ipv4_address: 10.10.1.23 } } }   # autoscaler spare
+  a-db:   { <<: *host, hostname: a-db, mem_limit: 768m, networks: { region_a: { ipv4_address: 10.10.1.30 }, backbone: { ipv4_address: 10.10.0.31 } } }
+
+  # ---------- region B (warm standby) ----------
+  b-gw:   { <<: *host, hostname: b-gw,   networks: { region_b: { ipv4_address: 10.10.2.10 }, backbone: { ipv4_address: 10.10.0.12 } } }
+  b-app1: { <<: *host, hostname: b-app1, networks: { region_b: { ipv4_address: 10.10.2.21 } } }
+  b-db:   { <<: *host, hostname: b-db, mem_limit: 768m, networks: { region_b: { ipv4_address: 10.10.2.30 }, backbone: { ipv4_address: 10.10.0.32 } } }
+
+  # ---------- ops (observability + control-plane agent) ----------
+  ops:
+    <<: *host
+    hostname: ops
+    mem_limit: 1536m
+    networks: { backbone: { ipv4_address: 10.10.0.40 }, region_a: { ipv4_address: 10.10.1.40 }, region_b: { ipv4_address: 10.10.2.40 } }
+    ports: ["127.0.0.1:9090:9090", "127.0.0.1:9093:9093", "127.0.0.1:3000:3000", "127.0.0.1:9900:9900"]
+
+  # Global entry point (stands in for DNS / a global load balancer): region A first, B on failure.
+  edge:
+    image: traefik:v3.8.2
+    command: ["--providers.file.filename=/etc/traefik/edge.yml", "--entrypoints.web.address=:80", "--ping=true", "--metrics.prometheus=true", "--entrypoints.metrics.address=:8082", "--metrics.prometheus.entrypoint=metrics", "--accesslog=true", "--accesslog.format=json", "--accesslog.filepath=/logs/edge-access.json"]
+    volumes: ["./lab/edge.yml:/etc/traefik/edge.yml:ro", "./results/edge-logs:/logs"]
+    networks: { backbone: { ipv4_address: 10.10.0.5 } }
+    ports: ["127.0.0.1:8088:80"]
+    mem_limit: 128m
+
+  # S3 for restic backups (a separate failure domain in the cloud version).
+  # RustFS: S3-compatible object store (Apache-2.0); MinIO no longer publishes images.
+  s3:
+    image: rustfs/rustfs:1.0.7
+    environment: { RUSTFS_ACCESS_KEY: "${MINIO_USER}", RUSTFS_SECRET_KEY: "${MINIO_PASSWORD}", RUSTFS_VOLUMES: /data, RUSTFS_ADDRESS: ":9000", RUSTFS_CONSOLE_ENABLE: "true" }
+    networks: { backbone: { ipv4_address: 10.10.0.50 } }
+    ports: ["127.0.0.1:9001:9001"]
+    mem_limit: 384m
+
+  kuma:
+    image: louislam/uptime-kuma:2.5.13
+    networks: { backbone: { ipv4_address: 10.10.0.51 } }
+    ports: ["127.0.0.1:3001:3001"]
+    mem_limit: 256m
+
+  # Prod control node: runs Ansible; the only place holding the fleet SSH key.
+  ctl:
+    build: { context: ., dockerfile: lab/ctl.Dockerfile }
+    # ssh refuses a world-readable key, and bind mounts from Windows are 0777: copy it to a 0600 file first.
+    command: ["sh", "-c", "install -m 600 /keys/ops /root/fleet_key && exec sleep infinity"]
+    volumes: ["./ansible:/ansible", "./lab/keys:/keys:ro"]
+    # ANSIBLE_CONFIG is explicit: Ansible skips an ansible.cfg in a world-writable directory (bind mounts on Windows).
+    environment: { ANSIBLE_CONFIG: /ansible/ansible.cfg, ANSIBLE_PRIVATE_KEY_FILE: /root/fleet_key, ANSIBLE_REMOTE_USER: ops, ANSIBLE_DEPRECATION_WARNINGS: "False" }
+    networks: { backbone: { ipv4_address: 10.10.0.2 }, region_a: { ipv4_address: 10.10.1.2 }, region_b: { ipv4_address: 10.10.2.2 } }
+    mem_limit: 512m

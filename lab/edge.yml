@@ -1,0 +1,26 @@
+# Global entry: all traffic to region A's gateway; Traefik's failover service switches to region B when
+# A's health check fails (stands in for health-checked DNS such as Route 53 failover records).
+# Short dial and header timeouts plus a retry: in the first drill, requests sent in the seconds before the
+# health check noticed region A was gone hung for Traefik's default 30 s dial timeout and then failed.
+http:
+  routers:
+    app: { rule: "PathPrefix(`/`)", service: app, entryPoints: [web], middlewares: [retry] }
+  middlewares:
+    retry:
+      retry: { attempts: 3, initialInterval: 100ms }
+  serversTransports:
+    fast-fail:
+      forwardingTimeouts: { dialTimeout: 1s, responseHeaderTimeout: 10s }
+  services:
+    app:
+      failover: { service: region-a, fallback: region-b }
+    region-a:
+      loadBalancer:
+        serversTransport: fast-fail
+        servers: [{ url: "http://10.10.0.11" }]
+        healthCheck: { path: /healthcheck, interval: 1s, timeout: 2s }
+    region-b:
+      loadBalancer:
+        serversTransport: fast-fail
+        servers: [{ url: "http://10.10.0.12" }]
+        healthCheck: { path: /healthcheck, interval: 1s, timeout: 2s }

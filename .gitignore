@@ -1,0 +1,14 @@
+.env
+lab/keys/
+.cache/
+.up.log
+fleetd/target/
+fleetd/fleetd.bin
+ansible/files/fleetd
+results/drill/reads.csv.gz
+results/drill-1/reads.csv.gz
+results/edge-logs/
+**/.terraform/
+*.tfstate*
+__pycache__/
+.playwright-mcp/
