@@ -1,0 +1,8 @@
+01-grafana-fleet.png: "Grafana (dashboard as code) during the drill: requests by region gateway, 5xx at the edge, CPU by host, replication lag, last backup age, agent actions"
+02-uptime-kuma.png: "Uptime Kuma right after region A was killed: region A gateway down, region B and the global entry still up"
+03-failover-drill.png: "Region failover under 100 reads/s and 20 writes/s: 10 of 14,959 reads failed, 0 acknowledged writes lost"
+04-drill-report.png: "Drill report data: read outage 2.3 s, write RTO 7.9 s, runbook 2.3 s, 0 of 799 acknowledged writes lost"
+05-ansible-recap.png: "site.yml on 9 empty hosts across 2 regions: 0 failed, 814 s on this run (624 s in the measured run)"
+06-prometheus-targets.png: "Prometheus targets from the inventory; a-app3 is the stopped spare (spare=true), which the AppInstanceDown rule excludes"
+07-alert-rules.png: "The 10 alert rules (hosts, apps, gateways, replication, backups, restore drill, disk, 5xx), all inactive on a healthy fleet"
+08-rolling-deploy.png: "Signed deploy webhook: accepted, a concurrent deploy refused (409), a replayed delivery ignored; 3 hosts upgraded one at a time in 10.3 s"

@@ -58,24 +58,30 @@ Environments:
 
 The prod control node is the only place with the prod SSH key.
 
-![Containers](docs/diagrams/2-containers.png)
+## Screenshots
 
-| | |
-|---|---|
-| ![Context](docs/diagrams/1-context.png) | ![Deployment](docs/diagrams/3-deployment.png) |
-| ![Data flow](docs/diagrams/4-data-flow.png) | ![Sequence](docs/diagrams/5-sequence.png) |
-| ![Use cases](docs/diagrams/6-use-cases.png) | ![Modules](docs/diagrams/7-modules.png) |
-| ![Data model](docs/diagrams/8-data-model.png) | ![State machines](docs/diagrams/9-state-machines.png) |
+<!-- gallery:screenshots:start -->
+8 screenshots from local runs (showcase, not client data).
 
-| Grafana during the drill | Uptime Kuma after region A loss |
-|---|---|
-| ![Grafana](docs/screenshots/01-grafana-fleet.png) | ![Uptime Kuma](docs/screenshots/02-uptime-kuma.png) |
+<table>
+<tr><td width="50%" valign="top"><a href="docs/screenshots/01-grafana-fleet.png"><img src="docs/screenshots/01-grafana-fleet.png" alt="Grafana (dashboard as code) during the drill: requests by region gateway, 5xx at the edge, CPU by host, replication lag, last backup age, agent actions"></a><br><sub>Grafana (dashboard as code) during the drill: requests by region gateway, 5xx at the edge, CPU by host, replication lag, last backup age, agent actions</sub></td><td width="50%" valign="top"><a href="docs/screenshots/02-uptime-kuma.png"><img src="docs/screenshots/02-uptime-kuma.png" alt="Uptime Kuma right after region A was killed: region A gateway down, region B and the global entry still up"></a><br><sub>Uptime Kuma right after region A was killed: region A gateway down, region B and the global entry still up</sub></td></tr>
+<tr><td width="50%" valign="top"><a href="docs/screenshots/03-failover-drill.png"><img src="docs/screenshots/03-failover-drill.png" alt="Region failover under 100 reads/s and 20 writes/s: 10 of 14,959 reads failed, 0 acknowledged writes lost"></a><br><sub>Region failover under 100 reads/s and 20 writes/s: 10 of 14,959 reads failed, 0 acknowledged writes lost</sub></td><td width="50%" valign="top"><a href="docs/screenshots/04-drill-report.png"><img src="docs/screenshots/04-drill-report.png" alt="Drill report data: read outage 2.3 s, write RTO 7.9 s, runbook 2.3 s, 0 of 799 acknowledged writes lost"></a><br><sub>Drill report data: read outage 2.3 s, write RTO 7.9 s, runbook 2.3 s, 0 of 799 acknowledged writes lost</sub></td></tr>
+<tr><td width="50%" valign="top"><a href="docs/screenshots/05-ansible-recap.png"><img src="docs/screenshots/05-ansible-recap.png" alt="site.yml on 9 empty hosts across 2 regions: 0 failed, 814 s on this run (624 s in the measured run)"></a><br><sub>site.yml on 9 empty hosts across 2 regions: 0 failed, 814 s on this run (624 s in the measured run)</sub></td><td width="50%" valign="top"><a href="docs/screenshots/06-prometheus-targets.png"><img src="docs/screenshots/06-prometheus-targets.png" alt="Prometheus targets from the inventory; a-app3 is the stopped spare (spare=true), which the AppInstanceDown rule excludes"></a><br><sub>Prometheus targets from the inventory; a-app3 is the stopped spare (spare=true), which the AppInstanceDown rule excludes</sub></td></tr>
+<tr><td width="50%" valign="top"><a href="docs/screenshots/07-alert-rules.png"><img src="docs/screenshots/07-alert-rules.png" alt="The 10 alert rules (hosts, apps, gateways, replication, backups, restore drill, disk, 5xx), all inactive on a healthy fleet"></a><br><sub>The 10 alert rules (hosts, apps, gateways, replication, backups, restore drill, disk, 5xx), all inactive on a healthy fleet</sub></td><td width="50%" valign="top"><a href="docs/screenshots/08-rolling-deploy.png"><img src="docs/screenshots/08-rolling-deploy.png" alt="Signed deploy webhook: accepted, a concurrent deploy refused (409), a replayed delivery ignored; 3 hosts upgraded one at a time in 10.3 s"></a><br><sub>Signed deploy webhook: accepted, a concurrent deploy refused (409), a replayed delivery ignored; 3 hosts upgraded one at a time in 10.3 s</sub></td></tr>
+</table>
+<!-- gallery:screenshots:end -->
 
-Decisions in `docs/adr/`:
-- Ansible tiers and control planes.
-- PostgreSQL HA and pooling.
-- The Rust agent.
-- Backups and failover.
+## Architecture
+
+<!-- gallery:architecture:start -->
+Nine draw.io diagrams; source in `docs/diagrams/architecture.drawio`. Click for full size.
+
+<table>
+<tr><td width="33%" valign="top"><a href="docs/diagrams/1-context.png"><img src="docs/diagrams/1-context.png" alt="1. System context"></a><br><sub>1. System context</sub></td><td width="33%" valign="top"><a href="docs/diagrams/2-containers.png"><img src="docs/diagrams/2-containers.png" alt="2. Containers"></a><br><sub>2. Containers</sub></td><td width="33%" valign="top"><a href="docs/diagrams/3-deployment.png"><img src="docs/diagrams/3-deployment.png" alt="3. Deployment"></a><br><sub>3. Deployment</sub></td></tr>
+<tr><td width="33%" valign="top"><a href="docs/diagrams/4-data-flow.png"><img src="docs/diagrams/4-data-flow.png" alt="4. Data flow"></a><br><sub>4. Data flow</sub></td><td width="33%" valign="top"><a href="docs/diagrams/5-sequence.png"><img src="docs/diagrams/5-sequence.png" alt="5. Sequence"></a><br><sub>5. Sequence</sub></td><td width="33%" valign="top"><a href="docs/diagrams/6-use-cases.png"><img src="docs/diagrams/6-use-cases.png" alt="6. Use cases"></a><br><sub>6. Use cases</sub></td></tr>
+<tr><td width="33%" valign="top"><a href="docs/diagrams/7-modules.png"><img src="docs/diagrams/7-modules.png" alt="7. Modules"></a><br><sub>7. Modules</sub></td><td width="33%" valign="top"><a href="docs/diagrams/8-data-model.png"><img src="docs/diagrams/8-data-model.png" alt="8. Data model"></a><br><sub>8. Data model</sub></td><td width="33%" valign="top"><a href="docs/diagrams/9-state-machines.png"><img src="docs/diagrams/9-state-machines.png" alt="9. State machines"></a><br><sub>9. State machines</sub></td></tr>
+</table>
+<!-- gallery:architecture:end -->
 
 ## Run it
 
@@ -109,6 +115,15 @@ Local addresses:
 - **Backups:** an S3 bucket in the standby region with versioning, KMS encryption and Object Lock.
 
 About **USD 440/month** on demand: two r6i.large databases, six t3 app and gateway hosts, an ops host and two NAT gateways. Not applied (needs an AWS account).
+
+## Decisions
+
+<!-- gallery:decisions:start -->
+- [0001. Ansible in ordered tiers, one control plane per environment class](docs/adr/0001-ansible-tiers-and-control-planes.md)
+- [0002. PostgreSQL: streaming standby in the second region, PgBouncer in session mode](docs/adr/0002-postgres-ha-and-pooling.md)
+- [0003. A small Rust agent for deploys, reconcile and autoscale](docs/adr/0003-rust-control-plane-agent.md)
+- [0004. Encrypted backups with weekly restore drills; health-checked regional failover](docs/adr/0004-backups-and-failover.md)
+<!-- gallery:decisions:end -->
 
 ## Limits
 
