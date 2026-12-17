@@ -1,0 +1,54 @@
+groups:
+  - name: fleet
+    rules:
+      - alert: HostDown
+        expr: up{job="node"} == 0
+        for: 15s
+        labels: { severity: page }
+        annotations: { summary: "{{ $labels.instance }} is not answering" }
+      - alert: AppInstanceDown
+        expr: up{job="app", spare="false"} == 0
+        for: 10s
+        labels: { severity: page }
+        annotations: { summary: "app on {{ $labels.instance }} is down" }
+      - alert: RegionGatewayDown
+        expr: up{job="gateway"} == 0
+        for: 10s
+        labels: { severity: page }
+        annotations: { summary: "gateway {{ $labels.instance }} is down" }
+      - alert: ReplicationLagHigh
+        expr: pg_replication_lag_seconds{role="standby"} > 30
+        for: 1m
+        labels: { severity: page }
+        annotations: { summary: "standby {{ $labels.instance }} is {{ $value }}s behind" }
+      # Seen from the primary: its replication slot for the standby is in use. (This exporter has no
+      # wal-receiver status metric, so the first version of this rule could never resolve.)
+      - alert: StandbyNotStreaming
+        expr: max(pg_replication_slots_slot_is_active{role="primary",slot_name="standby_b"}) != 1 or absent(pg_replication_slots_slot_is_active{role="primary",slot_name="standby_b"})
+        for: 1m
+        labels: { severity: page }
+        annotations: { summary: "standby is not receiving WAL" }
+      - alert: ReplicationBytesBehind
+        expr: max(pg_stat_replication_pg_wal_lsn_diff{role="primary"}) > 64 * 1024 * 1024
+        for: 1m
+        labels: { severity: page }
+        annotations: { summary: "standby is {{ $value | humanize1024 }}B of WAL behind" }
+      - alert: BackupStale
+        expr: time() - fleet_backup_last_success_timestamp_seconds > 26 * 3600
+        for: 5m
+        labels: { severity: page }
+        annotations: { summary: "no successful backup for 26 h" }
+      - alert: RestoreDrillFailed
+        expr: fleet_restore_test_success == 0
+        labels: { severity: page }
+        annotations: { summary: "the weekly restore drill did not match production" }
+      - alert: DiskAlmostFull
+        expr: node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"} < 0.10
+        for: 5m
+        labels: { severity: ticket }
+        annotations: { summary: "{{ $labels.instance }} under 10% disk" }
+      - alert: High5xxRate
+        expr: sum(rate(traefik_service_requests_total{code=~"5.."}[1m])) / sum(rate(traefik_service_requests_total[1m])) > 0.02
+        for: 1m
+        labels: { severity: page }
+        annotations: { summary: "over 2% of requests fail" }

@@ -1,0 +1,40 @@
+- name: Download Alertmanager
+  ansible.builtin.unarchive:
+    src: "https://github.com/prometheus/alertmanager/releases/download/v{{ alertmanager_version }}/alertmanager-{{ alertmanager_version }}.linux-amd64.tar.gz"
+    dest: /opt
+    remote_src: true
+    creates: "/opt/alertmanager-{{ alertmanager_version }}.linux-amd64/alertmanager"
+- ansible.builtin.file: { path: "{{ item }}", state: directory, owner: prometheus, mode: "0755" }
+  loop: [/etc/alertmanager, /var/lib/alertmanager]
+- name: Routing (page = the on-call receiver; fleetd's /page stands in for PagerDuty)
+  ansible.builtin.copy:
+    dest: /etc/alertmanager/alertmanager.yml
+    content: |
+      route:
+        receiver: oncall
+        group_by: [alertname, instance]
+        group_wait: 5s
+        group_interval: 30s
+        repeat_interval: 4h
+        routes:
+          - matchers: [severity="ticket"]
+            receiver: tickets
+      receivers:
+        - name: oncall
+          webhook_configs: [{ url: "http://127.0.0.1:9900/page", send_resolved: true }]
+        - name: tickets
+          webhook_configs: [{ url: "http://127.0.0.1:9900/ticket", send_resolved: true }]
+  notify: restart alertmanager
+- name: Unit
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/alertmanager.service
+    content: |
+      [Unit]
+      Description=Alertmanager
+      [Service]
+      User=prometheus
+      ExecStart=/opt/alertmanager-{{ alertmanager_version }}.linux-amd64/alertmanager --config.file=/etc/alertmanager/alertmanager.yml --storage.path=/var/lib/alertmanager
+      Restart=always
+      [Install]
+      WantedBy=multi-user.target
+- ansible.builtin.systemd_service: { name: alertmanager, enabled: true, state: started, daemon_reload: true }

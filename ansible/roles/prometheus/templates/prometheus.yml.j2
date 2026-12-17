@@ -1,0 +1,33 @@
+global: { scrape_interval: 5s, evaluation_interval: 5s }
+alerting:
+  alertmanagers: [{ static_configs: [{ targets: ["127.0.0.1:9093"] }] }]
+rule_files: [/etc/prometheus/alerts.yml]
+scrape_configs:
+  - job_name: node
+    static_configs:
+{% for h in groups['all'] %}
+      - targets: ["{{ hostvars[h].ansible_host }}:9100"]
+        labels: { instance: "{{ h }}", region: "{{ hostvars[h].region }}", env: "{{ env_name }}" }
+{% endfor %}
+  - job_name: postgres
+    static_configs:
+{% for h in groups['databases'] %}
+      - targets: ["{{ hostvars[h].ansible_host }}:9187"]
+        labels: { instance: "{{ h }}", region: "{{ hostvars[h].region }}", role: "{{ 'primary' if h in groups['db_primary'] else 'standby' }}" }
+{% endfor %}
+  - job_name: app
+    static_configs:
+{% for h in groups['apps'] %}
+      - targets: ["{{ hostvars[h].ansible_host }}:8080"]
+        labels: { instance: "{{ h }}", region: "{{ hostvars[h].region }}", spare: "{{ hostvars[h].spare | default(false) | lower }}" }
+{% endfor %}
+  - job_name: gateway
+    static_configs:
+{% for h in groups['gateways'] %}
+      - targets: ["{{ hostvars[h].ansible_host }}:8082"]
+        labels: { instance: "{{ h }}", region: "{{ hostvars[h].region }}" }
+{% endfor %}
+  - job_name: edge
+    static_configs: [{ targets: ["10.10.0.5:8082"], labels: { instance: edge } }]
+  - job_name: fleetd
+    static_configs: [{ targets: ["127.0.0.1:9900"], labels: { instance: fleetd } }]

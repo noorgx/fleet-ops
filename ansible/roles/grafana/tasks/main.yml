@@ -1,0 +1,33 @@
+- name: Grafana apt key
+  ansible.builtin.get_url: { url: https://apt.grafana.com/gpg.key, dest: /etc/apt/keyrings/grafana.asc, mode: "0644" }
+- name: Grafana repo
+  ansible.builtin.apt_repository: { repo: "deb [signed-by=/etc/apt/keyrings/grafana.asc] https://apt.grafana.com stable main", filename: grafana }
+- name: Grafana
+  ansible.builtin.apt: { name: grafana, state: present }
+- name: Provisioned data source and dashboards (dashboards as code)
+  ansible.builtin.copy:
+    dest: /etc/grafana/provisioning/datasources/prometheus.yml
+    content: |
+      apiVersion: 1
+      datasources: [{ name: Prometheus, uid: prom, type: prometheus, url: "http://127.0.0.1:9090", isDefault: true }]
+  notify: restart grafana
+- ansible.builtin.copy:
+    dest: /etc/grafana/provisioning/dashboards/fleet.yml
+    content: |
+      apiVersion: 1
+      providers: [{ name: fleet, folder: Fleet, type: file, options: { path: /var/lib/grafana/dashboards } }]
+  notify: restart grafana
+- ansible.builtin.file: { path: /var/lib/grafana/dashboards, state: directory, owner: grafana }
+- ansible.builtin.copy: { src: "{{ playbook_dir }}/files/fleet-dashboard.json", dest: /var/lib/grafana/dashboards/fleet.json, owner: grafana }
+- name: Anonymous read-only viewer for the lab screenshots
+  ansible.builtin.copy:
+    dest: /etc/grafana/grafana.ini
+    content: |
+      [auth.anonymous]
+      enabled = true
+      org_role = Viewer
+      [analytics]
+      reporting_enabled = false
+      check_for_updates = false
+  notify: restart grafana
+- ansible.builtin.systemd_service: { name: grafana-server, enabled: true, state: started }

@@ -1,0 +1,29 @@
+- name: Download Prometheus
+  ansible.builtin.unarchive:
+    src: "https://github.com/prometheus/prometheus/releases/download/v{{ prometheus_version }}/prometheus-{{ prometheus_version }}.linux-amd64.tar.gz"
+    dest: /opt
+    remote_src: true
+    creates: "/opt/prometheus-{{ prometheus_version }}.linux-amd64/prometheus"
+- ansible.builtin.file: { path: "{{ item }}", state: directory, owner: prometheus, mode: "0755" }
+  loop: [/etc/prometheus, /var/lib/prometheus]
+- name: Scrape config (generated from the inventory, so a new host is scraped on the next run)
+  ansible.builtin.template: { src: prometheus.yml.j2, dest: /etc/prometheus/prometheus.yml }
+  notify: reload prometheus
+- name: Alert rules
+  ansible.builtin.copy: { src: "{{ playbook_dir }}/files/alerts.yml", dest: /etc/prometheus/alerts.yml }
+  notify: reload prometheus
+- name: Unit
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/prometheus.service
+    content: |
+      [Unit]
+      Description=Prometheus
+      After=network-online.target
+      [Service]
+      User=prometheus
+      ExecStart=/opt/prometheus-{{ prometheus_version }}.linux-amd64/prometheus --config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/var/lib/prometheus --storage.tsdb.retention.time=15d --web.enable-lifecycle
+      ExecReload=/bin/kill -HUP $MAINPID
+      Restart=always
+      [Install]
+      WantedBy=multi-user.target
+- ansible.builtin.systemd_service: { name: prometheus, enabled: true, state: started, daemon_reload: true }
